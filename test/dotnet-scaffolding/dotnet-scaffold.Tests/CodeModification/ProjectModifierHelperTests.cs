@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.DotNet.Scaffolding.CodeModification;
 using Microsoft.DotNet.Scaffolding.CodeModification.CodeChange;
@@ -15,6 +16,31 @@ namespace Microsoft.DotNet.Tools.Scaffold.Tests.CodeModification;
 
 public class ProjectModifierHelperTests
 {
+    [Theory]
+    [InlineData("builder.AddSqlServerDbContext<AppDbContext>(\"db\");", true)]
+    [InlineData("builder.AddNpgsqlDbContext<AppDbContext>(\"db\");", true)]
+    [InlineData("builder.AddNpgsqlDbContext<OtherDbContext>(\"db\");", false)]
+    [InlineData("// builder.AddNpgsqlDbContext<AppDbContext>(\"db\");", false)]
+    public void DbContextRegistration_PreservesAspireRegistrationForSameContext(string registration, bool alreadyRegistered)
+    {
+        var root = SyntaxFactory.ParseCompilationUnit($"var builder = WebApplication.CreateBuilder(args);\n{registration}\nbuilder.Build();");
+        const string efRegistration = "builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(\"db\"))";
+        var updated = DocumentBuilder.UpdateMethod(root, new CodeSnippet
+        {
+            Block = efRegistration,
+            CheckBlock = "builder.Services.AddDbContext"
+        });
+
+        if (alreadyRegistered)
+        {
+            Assert.Same(root, updated);
+        }
+        else
+        {
+            Assert.Contains(efRegistration, updated.ToFullString());
+        }
+    }
+
     [Theory]
     [InlineData("\n", "\n")]
     [InlineData("\r\n", "\r\n")]

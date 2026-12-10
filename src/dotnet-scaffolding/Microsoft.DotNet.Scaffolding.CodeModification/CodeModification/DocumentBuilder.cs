@@ -413,7 +413,9 @@ internal class DocumentBuilder
         }
 
         //check for CodeChange.Block and CodeChange.CheckBlock for  block's are easy to check.
-        if (ProjectModifierHelper.StatementExists(children, codeChange.Block) || !string.IsNullOrEmpty(codeChange.CheckBlock) && ProjectModifierHelper.StatementExists(children, codeChange.CheckBlock))
+        if (ProjectModifierHelper.StatementExists(children, codeChange.Block) ||
+            !string.IsNullOrEmpty(codeChange.CheckBlock) && ProjectModifierHelper.StatementExists(children, codeChange.CheckBlock) ||
+            HasAspireDbContextRegistration(children, codeChange.Block))
         {
             return originalMethod;
         }
@@ -433,6 +435,35 @@ internal class DocumentBuilder
         }
 
         return updatedMethod ?? originalMethod;
+    }
+
+    private static bool HasAspireDbContextRegistration(IEnumerable<SyntaxNode> statements, string block)
+    {
+        if (SyntaxFactory.ParseExpression(block) is not InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax
+                {
+                    Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Services" } services,
+                    Name: GenericNameSyntax { Identifier.ValueText: "AddDbContext" } registration
+                }
+            } || registration.TypeArgumentList.Arguments.Count != 1)
+        {
+            return false;
+        }
+
+        return statements.Any(node =>
+            (node is GlobalStatementSyntax global ? global.Statement : node) is ExpressionStatementSyntax
+            {
+                Expression: InvocationExpressionSyntax
+                {
+                    Expression: MemberAccessExpressionSyntax
+                    {
+                        Name: GenericNameSyntax { Identifier.ValueText: "AddSqlServerDbContext" or "AddNpgsqlDbContext" } aspireRegistration
+                    } memberAccess
+                }
+            } &&
+            memberAccess.Expression.IsEquivalentTo(services.Expression) &&
+            aspireRegistration.TypeArgumentList.IsEquivalentTo(registration.TypeArgumentList));
     }
 
     private static SyntaxNode InsertBefore(CodeSnippet codeChange, IEnumerable<SyntaxNode> children, SyntaxNode originalMethod)
