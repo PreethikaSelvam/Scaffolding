@@ -13,6 +13,25 @@ namespace Microsoft.DotNet.Tools.Scaffold.Tests.AspNet.Templates;
 /// </summary>
 public class Net11TemplateExistenceTests
 {
+    [Theory]
+    [InlineData("src\\Scaffolding\\VS.Web.CG.Mvc\\Templates\\BlazorIdentity\\Pages\\ResetPassword", "Password")]
+    [InlineData("src\\dotnet-scaffolding\\dotnet-scaffold\\AspNet\\Templates\\net10.0\\BlazorIdentity\\Pages\\ResetPassword", "Password")]
+    [InlineData("src\\dotnet-scaffolding\\dotnet-scaffold\\AspNet\\Templates\\net11.0\\BlazorIdentity\\Pages\\ResetPassword", "Password")]
+    [InlineData("src\\dotnet-scaffolding\\dotnet-scaffold\\AspNet\\Templates\\net11.0\\BlazorIdentity\\Pages\\Manage\\SetPassword", "NewPassword")]
+    public void CompiledTemplate_CompareUsesNameof(string relativeBasePath, string memberName)
+    {
+        var assemblyLocation = Assembly.GetExecutingAssembly().Location;
+        var assemblyDirectory = Path.GetDirectoryName(assemblyLocation);
+        var repositoryRoot = Path.GetFullPath(Path.Combine(assemblyDirectory!, "..", "..", "..", "..", ".."));
+        var basePath = Path.Combine(repositoryRoot, relativeBasePath.Replace('\\', Path.DirectorySeparatorChar));
+        var template = File.ReadAllText($"{basePath}.tt");
+        var compiledTemplate = File.ReadAllText($"{basePath}.cs");
+        var nameofReference = $"nameof({memberName})";
+
+        Assert.Contains(nameofReference, template);
+        Assert.Contains(nameofReference, compiledTemplate);
+    }
+
     private static string GetTemplatesBasePath()
     {
         var assemblyLocation = Assembly.GetExecutingAssembly().Location;
